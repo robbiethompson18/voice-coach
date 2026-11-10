@@ -7,6 +7,11 @@ Browser voice coach: play a reference note, sing it, see your pitch against the 
 `AGENTS.md` at the repo root is a symlink to `CLAUDE.md` so Codex/other agents see the same
 instructions. Do not replace it with a separate file.
 
+## Shipping
+
+Commit straight to `main` and push, without a PR or a review from Robbie. Run `pnpm check` and
+verify the change in the running app first.
+
 ## Stack
 
 - TypeScript: `pnpm` only (never npm/yarn), `biome` for lint + format (not ESLint/Prettier). Run

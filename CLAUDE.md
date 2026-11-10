@@ -27,6 +27,24 @@ instructions. Do not replace it with a separate file.
   `--use-fake-device-for-media-stream --use-fake-ui-for-media-stream --use-file-for-fake-audio-capture=<wav>`,
   press a note key, and read `#target` and `#you`. A WAV at a known frequency should come back
   within a cent or two.
+- The range test (`R`) can be verified the same way: a WAV that loops three adjacent notes, 1.5 s
+  each, must come back as exactly that range whichever note it calibrates on.
+- To verify the piano's tuning, `import("/src/synth.ts")` in the page, play each note into an
+  `OfflineAudioContext`, and run `detectPitch` on the render. Every note from C2 to C6 should be
+  within about 4 cents of equal temperament.
+
+## Piano samples
+
+`public/piano/<midi>.mp3` is the Salamander Grand Piano V3 by Alexander Holm (CC BY 3.0), in the MP3
+set Tone.js hosts at `https://tonejs.github.io/audio/salamander/`. There is one sample every minor
+third from C1 (24) to C6 (84). `SAMPLE_SHARP_CENTS` in `src/synth.ts` holds each sample's measured
+offset from equal temperament, so re-measure it if the samples are ever replaced.
+
+## Range history
+
+Range test results live in the browser's `localStorage` under `voice-coach:range-history`, per
+origin. `voice-coach.localhost` and `127.0.0.1:7107` keep separate histories, and clearing site data
+erases them.
 
 ## Docs
 

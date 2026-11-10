@@ -16,12 +16,24 @@
         <span class="label">You</span>
         <span id="you" class="value" data-state="silent">—</span>
       </div>
-      <div class="hint">
+      <div class="stat">
+        <span class="label">Range</span>
+        <span id="range" class="value"></span>
+      </div>
+      <div id="hint" class="hint">
         <kbd>A</kbd>–<kbd>K</kbd> white keys · <kbd>W</kbd> <kbd>E</kbd> <kbd>T</kbd> <kbd>Y</kbd>
-        <kbd>U</kbd> black keys · <kbd>Z</kbd>/<kbd>X</kbd> octave · hold a key to sustain
+        <kbd>U</kbd> black keys · <kbd>Z</kbd>/<kbd>X</kbd> octave · hold a key to let it ring ·
+        <kbd>R</kbd> range test
+      </div>
+      <div id="status" class="status" hidden>
+        <div id="status-text"></div>
+        <div class="hint">
+          <kbd>Space</kbd> hear it again · <kbd>N</kbd> can't sing it · <kbd>Esc</kbd> quit
+        </div>
       </div>
     </header>
     <canvas id="roll"></canvas>
+    <div id="range-panel" hidden></div>
     <div id="overlay">
       <div>
         <h1>Voice coach</h1>

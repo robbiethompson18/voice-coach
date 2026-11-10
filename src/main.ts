@@ -7,6 +7,12 @@ import {
   noteName,
 } from "./music";
 import { detectPitch } from "./pitch";
+import {
+  loadHistory,
+  type RangeResult,
+  RangeTest,
+  saveResult,
+} from "./range-test";
 import { Synth } from "./synth";
 
 /** How much history the roll shows. */
@@ -14,6 +20,8 @@ const WINDOW_MS = 8000;
 /** Rows shown above and below the playable octave, for when you overshoot. */
 const MARGIN_SEMITONES = 4;
 const IN_TUNE_CENTS = 25;
+/** Off by more than "in tune" but less than this is "close": a yellow band as wide as the green one on each side of it. */
+const CLOSE_CENTS = 75;
 /** Below this the detector is looking at breath or noise, not a sung note. */
 const MIN_CLARITY = 0.9;
 /** 2048 samples is about 43 ms at 48 kHz: 3.5 periods of an 82 Hz low E, which the detector needs. */
@@ -31,10 +39,9 @@ const COLOR = {
   keyWhite: "#d9dde3",
   keyBlack: "#252a32",
   keyLit: "#facc15",
-  inTune: "#4ade80",
-  offPitch: "#fb923c",
   noTarget: "#60a5fa",
 };
+const TUNING_COLOR = { in: "#4ade80", close: "#facc15", out: "#f87171" };
 
 const SEMITONE_TO_KEY = new Map(
   Object.entries(KEY_TO_SEMITONE).map(([key, semitone]) => [semitone, key]),
@@ -50,11 +57,17 @@ const canvas = byId<HTMLCanvasElement>("roll");
 const targetEl = byId("target");
 const youEl = byId("you");
 const overlay = byId("overlay");
+const rangeEl = byId("range");
+const hintEl = byId("hint");
+const statusEl = byId("status");
+const statusTextEl = byId("status-text");
+const rangePanel = byId("range-panel");
 const g = canvas.getContext("2d");
 if (!g) throw new Error("2d canvas is unavailable");
 
 let baseOctave = 3;
 let target: number | null = null;
+let test: RangeTest | null = null;
 /** Keyboard key to the MIDI note it started, so key-up releases the right note after an octave shift. */
 const heldKeys = new Map<string, number>();
 const trace: { t: number; midi: number | null }[] = [];
@@ -94,6 +107,83 @@ async function start() {
   }
 }
 
+function setTarget(midi: number | null) {
+  target = midi;
+  targetEl.textContent =
+    midi === null ? "—" : `${noteName(midi)}  ${midiToHz(midi).toFixed(1)} Hz`;
+}
+
+const rangeText = (range: RangeResult) =>
+  `${noteName(range.low)} – ${noteName(range.high)}`;
+
+function showLatestRange() {
+  const latest = loadHistory().at(-1);
+  rangeEl.textContent = latest ? rangeText(latest) : "press R";
+}
+showLatestRange();
+
+function showRangePanel() {
+  const history = loadHistory();
+  const latest = history.at(-1);
+  if (!latest) return;
+  const previous = history.at(-2);
+  const semitones = latest.high - latest.low;
+  const change = previous ? semitones - (previous.high - previous.low) : 0;
+  const rows = history
+    .slice(-8)
+    .reverse()
+    .map(
+      (past) =>
+        `<tr><td>${new Date(past.date).toLocaleDateString()}</td><td>${rangeText(past)}</td><td>${past.high - past.low}</td></tr>`,
+    );
+  rangePanel.innerHTML = `
+    <div class="label">Your range</div>
+    <div class="value">${rangeText(latest)}</div>
+    <p>${semitones} semitones, ${(semitones / 12).toFixed(1)} octaves${
+      previous
+        ? ` · ${change < 0 ? "−" : "+"}${Math.abs(change)} vs last test`
+        : ""
+    }</p>
+    <table><tr><th>Date</th><th>Range</th><th>Semitones</th></tr>${rows.join("")}</table>
+    <p class="hint"><kbd>R</kbd> test again · <kbd>Esc</kbd> close</p>`;
+  rangePanel.hidden = false;
+}
+
+function startTest() {
+  releaseAllKeys();
+  rangePanel.hidden = true;
+  hintEl.hidden = true;
+  statusEl.hidden = false;
+  setTarget(null);
+  test = new RangeTest((midi) => {
+    setTarget(midi);
+    // Follow the note being tested so it stays on screen.
+    baseOctave = Math.min(
+      MAX_OCTAVE,
+      Math.max(MIN_OCTAVE, Math.floor(midi / 12) - 1),
+    );
+    // On then off is a tap: the synth holds every note for at least a second.
+    audio?.synth.noteOn(midi);
+    audio?.synth.noteOff(midi);
+  });
+}
+
+function endTest() {
+  if (test?.phase === "done") {
+    saveResult({
+      date: new Date().toISOString(),
+      low: test.low,
+      high: test.high,
+    });
+    showLatestRange();
+    showRangePanel();
+  }
+  test = null;
+  hintEl.hidden = false;
+  statusEl.hidden = true;
+  setTarget(null);
+}
+
 function releaseKey(key: string) {
   const midi = heldKeys.get(key);
   if (midi === undefined) return;
@@ -109,6 +199,20 @@ window.addEventListener("keydown", (event) => {
   if (event.metaKey || event.ctrlKey || event.altKey || event.repeat) return;
   void start();
   const key = event.key.toLowerCase();
+  if (key === "r") {
+    startTest();
+    return;
+  }
+  if (key === "escape") {
+    endTest();
+    rangePanel.hidden = true;
+    return;
+  }
+  if (test) {
+    if (key === " ") test.replay(performance.now());
+    if (key === "n") test.giveUp(performance.now());
+    return;
+  }
   if (key === "z" || key === "x") {
     releaseAllKeys();
     baseOctave = Math.min(
@@ -122,14 +226,18 @@ window.addEventListener("keydown", (event) => {
   const midi = baseMidi() + semitone;
   heldKeys.set(key, midi);
   audio?.synth.noteOn(midi);
-  target = midi;
-  targetEl.textContent = `${noteName(midi)}  ${midiToHz(midi).toFixed(1)} Hz`;
+  setTarget(midi);
 });
 window.addEventListener("keyup", (event) =>
   releaseKey(event.key.toLowerCase()),
 );
 window.addEventListener("blur", releaseAllKeys);
 overlay.addEventListener("click", () => void start());
+
+function tuning(midi: number, target: number): "in" | "close" | "out" {
+  const cents = Math.abs(midi - target) * 100;
+  return cents <= IN_TUNE_CENTS ? "in" : cents <= CLOSE_CENTS ? "close" : "out";
+}
 
 /** Median of the last three voiced frames, which removes single-frame octave glitches. */
 function smooth(midi: number): number {
@@ -155,19 +263,21 @@ function updateReadout(sung: number | null, now: number) {
   lastReadoutAt = now;
   // With no target yet, report the offset from whichever note is nearest.
   const cents = Math.round((sung - (target ?? Math.round(sung))) * 100);
-  const inTune = Math.abs(cents) <= IN_TUNE_CENTS;
+  const state = target === null ? "free" : tuning(sung, target);
   const verdict =
-    target === null ? "" : inTune ? "in tune" : cents < 0 ? "flat" : "sharp";
+    state === "free"
+      ? ""
+      : state === "in"
+        ? "in tune"
+        : cents < 0
+          ? "flat"
+          : "sharp";
   youEl.textContent = `${noteName(Math.round(sung))}  ${cents < 0 ? "−" : "+"}${Math.abs(cents)}¢  ${verdict}`;
-  youEl.dataset.state = target === null ? "free" : inTune ? "in" : "out";
+  youEl.dataset.state = state;
 }
 
-function traceColor(midi: number) {
-  if (target === null) return COLOR.noTarget;
-  return Math.abs(midi - target) * 100 <= IN_TUNE_CENTS
-    ? COLOR.inTune
-    : COLOR.offPitch;
-}
+const traceColor = (midi: number) =>
+  target === null ? COLOR.noTarget : TUNING_COLOR[tuning(midi, target)];
 
 function draw(g: CanvasRenderingContext2D, now: number) {
   const dpr = window.devicePixelRatio || 1;
@@ -215,14 +325,19 @@ function draw(g: CanvasRenderingContext2D, now: number) {
   }
 
   if (target !== null) {
-    const bandHalf = IN_TUNE_CENTS / 100;
-    g.fillStyle = "rgb(74 222 128 / 18%)";
-    g.fillRect(
-      GUTTER_PX,
-      yOf(target + bandHalf),
-      width - GUTTER_PX,
-      2 * bandHalf * rowHeight,
-    );
+    const center = target;
+    const band = (fromCents: number, toCents: number, fill: string) => {
+      g.fillStyle = fill;
+      g.fillRect(
+        GUTTER_PX,
+        yOf(center + toCents / 100),
+        width - GUTTER_PX,
+        ((toCents - fromCents) / 100) * rowHeight,
+      );
+    };
+    band(IN_TUNE_CENTS, CLOSE_CENTS, "rgb(250 204 21 / 20%)");
+    band(-CLOSE_CENTS, -IN_TUNE_CENTS, "rgb(250 204 21 / 20%)");
+    band(-IN_TUNE_CENTS, IN_TUNE_CENTS, "rgb(74 222 128 / 18%)");
     g.fillStyle = "rgb(74 222 128 / 70%)";
     g.fillRect(GUTTER_PX, yOf(target) - 0.5, width - GUTTER_PX, 1);
   }
@@ -268,6 +383,15 @@ function frame(g: CanvasRenderingContext2D, now: number) {
     else recentVoiced.length = 0;
     trace.push({ t: now, midi: sung });
     while (trace[0] && now - trace[0].t > WINDOW_MS) trace.shift();
+  }
+  if (test) {
+    test.frame(sung, now);
+    if (test.phase === "done") endTest();
+    else {
+      const status = test.status(now);
+      if (statusTextEl.textContent !== status)
+        statusTextEl.textContent = status;
+    }
   }
   updateReadout(sung, now);
   draw(g, now);

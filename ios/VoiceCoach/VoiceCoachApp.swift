@@ -322,6 +322,7 @@ struct Controls: View {
             .buttonStyle(.bordered)
             Toggle("Show pitch", isOn: $coach.showVisuals)
             Toggle("Haptics", isOn: $coach.hapticsOn)
+            Toggle("Easy mode (green ±50¢, not ±25¢)", isOn: $coach.easyMode)
         }
     }
 }

@@ -6,10 +6,13 @@ enum Direction {
     case tooHigh, tooLow
 }
 
-/// Same bands as the web app: green within ±25 cents, yellow out to ±75, red beyond.
+/// Normal mode uses the web app's bands: green within ±25 cents, yellow out to ±75, red beyond.
+/// Easy mode doubles both, so green means "the nearest piano key is the right one".
 enum Tuning {
-    static let inTuneCents = 25.0
-    static let closeCents = 75.0
+    /// Set by `Coach` from the Easy mode switch.
+    static var easy = false
+    static var inTuneCents: Double { easy ? 50 : 25 }
+    static var closeCents: Double { easy ? 150 : 75 }
 
     case inTune
     case close(Direction)

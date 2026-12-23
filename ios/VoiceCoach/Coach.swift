@@ -18,9 +18,10 @@ final class Coach: ObservableObject {
     private static let keepClarity = 0.75
     /// A gap this short in the middle of a note is bridged with the last pitch instead of ending it.
     private static let bridgeSeconds = 0.15
-    /// About −48 dBFS. The web app's 0.01 (−40 dBFS) may drop quiet singing on the iPhone mic,
-    /// which runs with no automatic gain in measurement mode.
-    private static let minRMS = 0.004
+    /// About −54 dBFS. The iPhone mic runs with no automatic gain in measurement mode, and in the
+    /// first real session the quietest tenth of sung frames sat near −48 dBFS. The clarity gate,
+    /// not this, is what keeps noise out: noise frames there scored a median clarity of 0.6.
+    private static let minRMS = 0.002
     private static let readoutInterval = 0.1
     /// After a buzz ends, the mic is still ignored this long while the vibration dies down.
     private static let buzzTail = 0.03
@@ -40,6 +41,12 @@ final class Coach: ObservableObject {
     }
     @Published var hapticsOn: Bool {
         didSet { UserDefaults.standard.set(hapticsOn, forKey: "hapticsOn") }
+    }
+    @Published var easyMode: Bool {
+        didSet {
+            UserDefaults.standard.set(easyMode, forKey: "easyMode")
+            Tuning.easy = easyMode
+        }
     }
     /// Cents off the current note, refreshed 10 times a second so the number is readable.
     @Published private(set) var readoutCents: Double?
@@ -73,13 +80,15 @@ final class Coach: ObservableObject {
         let defaults = UserDefaults.standard
         defaults.register(defaults: [
             "mode": Mode.practice.rawValue, "target": 57, "exercise": Exercise.all[1].id,
-            "showVisuals": true, "hapticsOn": true,
+            "showVisuals": true, "hapticsOn": true, "easyMode": true,
         ])
         mode = Mode(rawValue: defaults.string(forKey: "mode") ?? "") ?? .practice
         target = defaults.integer(forKey: "target")
         exerciseID = defaults.string(forKey: "exercise") ?? Exercise.all[1].id
         showVisuals = defaults.bool(forKey: "showVisuals")
         hapticsOn = defaults.bool(forKey: "hapticsOn")
+        easyMode = defaults.bool(forKey: "easyMode")
+        Tuning.easy = easyMode
         detector.minRMS = Self.minRMS
     }
 

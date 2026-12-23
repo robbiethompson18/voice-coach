@@ -38,7 +38,7 @@ verify the change in the running app first.
 ## iPhone app (`ios/`)
 
 A native SwiftUI port of the pitch tracker that adds haptics: too high is four crisp clicks, too
-low is a dull rumble, silent within ±25 cents. Exists because iOS Safari can't vibrate the phone.
+low is a dull rumble, silent within ±25 cents (±50 in Easy mode, which doubles every band). Exists because iOS Safari can't vibrate the phone.
 
 - `ios/project.yml` is an XcodeGen spec. Run `xcodegen` in `ios/` to make the gitignored
   `VoiceCoach.xcodeproj`; never edit the project by hand.

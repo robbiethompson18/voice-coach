@@ -48,7 +48,15 @@ low is a dull rumble, silent within ±25 cents. Exists because iOS Safari can't 
 - `PitchDetector.swift`, `Music.swift`, `Feedback.swift` and `SampleRing.swift` use no iOS-only
   APIs. Check them off-device by compiling them with a scratch `main.swift` using plain `swiftc -O`.
 - Mic coupling: the phone's own buzz reaches the mic, so `Coach` ignores pitch for the buzz's
-  length plus 30 ms after each pulse.
+  length plus 30 ms after each pulse. It also ignores the mic while the reference piano sounds,
+  which it would otherwise hear as perfectly in-tune singing.
+- `Lesson.swift` (call-and-response warmups) is also iOS-free and checkable the same way.
+- Every mic frame is logged to CSV in the app's `Documents/logs/` (level, detector output, state,
+  buzzes). Tune thresholds from these, not guesses. Pull them with
+  `xcrun devicectl device copy from --device <udid> --domain-type appDataContainer --domain-identifier dev.robbie.voicecoach --source Documents/logs --destination <dir>`.
+- Screenshots without touching the simulator: `xcrun simctl launch <sim> dev.robbie.voicecoach -autoStartLesson YES`
+  opens straight into a lesson; `simctl spawn <sim> defaults write dev.robbie.voicecoach mode practice`
+  picks the mode.
 
 ## Piano samples
 

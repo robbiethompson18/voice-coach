@@ -121,8 +121,9 @@ enum Piano {
     /// Cents each sample is sharp of equal temperament, lowest first, measured by the web app.
     /// Playback cancels it, since singing is scored against equal temperament.
     static let sampleSharpCents: [Double] = [0, 0, 0, 0, 4, 3, 1, 1, -2, 0, 0, 4, 2, 6, 0, 6, 5, 5, 4, 8, 10]
-    static let noteSeconds = 2.5
-    static let fadeSeconds = 0.4
+    /// Short, so the mic can listen again soon: it ignores you while the piano sounds.
+    static let noteSeconds = 1.1
+    static let fadeSeconds = 0.3
 
     static func note(for midi: Int) -> (sampleMidi: Int, shiftCents: Double)? {
         let clamped = min(highestSampleMidi, max(lowestSampleMidi, midi))

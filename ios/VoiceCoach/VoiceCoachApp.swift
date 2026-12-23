@@ -11,7 +11,7 @@ struct VoiceCoachApp: App {
                 .preferredColorScheme(.dark)
                 .task { await coach.start() }
                 .onChange(of: scenePhase) { _, phase in
-                    if phase == .active { coach.resume() }
+                    if phase == .active { coach.resume() } else { coach.flushLog() }
                 }
         }
     }
@@ -37,12 +37,22 @@ struct ContentView: View {
     @ObservedObject var coach: Coach
 
     var body: some View {
-        VStack(spacing: 16) {
-            TargetPicker(coach: coach)
+        VStack(spacing: 14) {
+            Picker("Mode", selection: $coach.mode) {
+                Text("Practice").tag(Mode.practice)
+                Text("Lesson").tag(Mode.lesson)
+            }
+            .pickerStyle(.segmented)
+            .disabled(coach.lessonRunning)
+            if coach.mode == .lesson {
+                LessonPanel(coach: coach)
+            } else {
+                TargetPicker(coach: coach, title: "Sing this note")
+            }
             if let error = coach.micError {
                 Text(error).foregroundStyle(Palette.out).frame(maxHeight: .infinity)
             } else if coach.showVisuals {
-                Readout(cents: coach.readoutCents, target: coach.target)
+                Readout(cents: coach.readoutCents, target: coach.activeTarget)
                 ZStack(alignment: .top) {
                     TraceView(coach: coach)
                     PulseBanner(lastPulse: coach.lastPulse)
@@ -57,38 +67,111 @@ struct ContentView: View {
     }
 }
 
+/// The note to sing (practice) or start from (lesson). Tap the note to hear it.
 struct TargetPicker: View {
     @ObservedObject var coach: Coach
+    let title: String
 
     var body: some View {
-        VStack(spacing: 8) {
-            Text("Target").font(.caption).foregroundStyle(.secondary)
-            HStack(spacing: 12) {
-                step("−8va", by: -12)
-                step("−", by: -1)
-                Button { coach.playTarget() } label: {
-                    VStack(spacing: 0) {
-                        Text(Music.noteName(coach.target)).font(.system(size: 40, weight: .bold, design: .rounded))
-                        Text(String(format: "%.1f Hz · tap to hear", Music.midiToHz(Double(coach.target))))
-                            .font(.caption2).foregroundStyle(.secondary)
-                    }
-                    .frame(minWidth: 130)
+        VStack(spacing: 6) {
+            Text(title).font(.caption).foregroundStyle(.secondary)
+            Button { coach.playTarget() } label: {
+                VStack(spacing: 0) {
+                    Text(Music.noteName(coach.target)).font(.system(size: 40, weight: .bold, design: .rounded))
+                    Text(String(format: "%.1f Hz · tap to hear", Music.midiToHz(Double(coach.target))))
+                        .font(.caption2).foregroundStyle(.secondary)
                 }
-                .buttonStyle(.plain)
-                step("+", by: 1)
-                step("+8va", by: 12)
+            }
+            .buttonStyle(.plain)
+            HStack(spacing: 8) {
+                step("Octave", symbol: "chevron.down.2", by: -12)
+                step("Lower", symbol: "chevron.down", by: -1)
+                step("Higher", symbol: "chevron.up", by: 1)
+                step("Octave", symbol: "chevron.up.2", by: 12)
             }
         }
     }
 
-    private func step(_ label: String, by semitones: Int) -> some View {
-        Button(label) {
+    private func step(_ label: String, symbol: String, by semitones: Int) -> some View {
+        Button {
             // C2 to C6, the web app's playable range.
             coach.target = min(84, max(36, coach.target + semitones))
             coach.playTarget()
+        } label: {
+            VStack(spacing: 2) {
+                Image(systemName: symbol)
+                Text(label).font(.caption2).lineLimit(1)
+            }
+            .frame(maxWidth: .infinity)
         }
         .buttonStyle(.bordered)
-        .font(.headline)
+    }
+}
+
+/// Pick a warmup and a starting note, then the app leads: listen, sing, next.
+struct LessonPanel: View {
+    @ObservedObject var coach: Coach
+
+    var body: some View {
+        if let lesson = coach.lessonView, lesson.phase != .done {
+            running(lesson)
+        } else {
+            VStack(spacing: 10) {
+                Picker("Exercise", selection: $coach.exerciseID) {
+                    ForEach(Exercise.all) { Text($0.name).tag($0.id) }
+                }
+                .pickerStyle(.segmented)
+                if let finished = coach.lessonView {
+                    Text("Last lesson: \(finished.hits) of \(finished.totalNotes) notes")
+                        .font(.subheadline).foregroundStyle(Palette.inTune)
+                }
+                TargetPicker(coach: coach, title: "Start on")
+                Button { coach.startLesson() } label: {
+                    Text("Start lesson").font(.headline).frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(Palette.inTune)
+                .foregroundStyle(.black)
+            }
+        }
+    }
+
+    private func running(_ lesson: LessonRunner) -> some View {
+        VStack(spacing: 10) {
+            HStack {
+                Text("\(lesson.exercise.name) · round \(lesson.round + 1) of \(LessonRunner.rounds)")
+                    .font(.subheadline).foregroundStyle(.secondary)
+                Spacer()
+                Button("Stop") { coach.stopLesson() }.buttonStyle(.bordered)
+            }
+            NoteChips(lesson: lesson)
+            Text(lesson.isListening ? "Listen…" : "Sing \(Music.noteName(lesson.currentNote ?? 0))")
+                .font(.title2.bold())
+                .foregroundStyle(lesson.isListening ? Color.secondary : Color.primary)
+        }
+    }
+}
+
+/// This round's notes: green once hit, red if missed, outlined while current.
+struct NoteChips: View {
+    let lesson: LessonRunner
+
+    var body: some View {
+        let results = lesson.results[lesson.round]
+        HStack(spacing: 6) {
+            ForEach(lesson.exercise.steps.indices, id: \.self) { index in
+                let fill: Color = index < results.count
+                    ? (results[index] == .missed ? Palette.out : Palette.inTune)
+                    : Palette.panel
+                Text(Music.noteName(lesson.note(round: lesson.round, index: index)))
+                    .font(.caption.bold())
+                    .foregroundStyle(index < results.count ? Color.black : Color.primary)
+                    .frame(maxWidth: .infinity, minHeight: 30)
+                    .background(RoundedRectangle(cornerRadius: 8).fill(fill))
+                    .overlay(RoundedRectangle(cornerRadius: 8)
+                        .stroke(index == lesson.index ? Color.white : Color.clear, lineWidth: 2))
+            }
+        }
     }
 }
 
@@ -131,7 +214,6 @@ struct TraceView: View {
         TimelineView(.animation) { timeline in
             Canvas { context, size in
                 let now = ProcessInfo.processInfo.systemUptime
-                let target = Double(coach.target)
                 let yOf = { (cents: Double) in
                     size.height / 2 - CGFloat(min(spanCents, max(-spanCents, cents)) / spanCents) * size.height / 2 * 0.95
                 }
@@ -146,19 +228,18 @@ struct TraceView: View {
                 for semitone in [-2, -1, 1, 2] {
                     let y = yOf(Double(semitone) * 100)
                     context.fill(Path(CGRect(x: 0, y: y - 0.5, width: size.width, height: 1)), with: .color(.white.opacity(0.08)))
-                    context.draw(Text(Music.noteName(coach.target + semitone)).font(.caption2).foregroundStyle(.secondary),
+                    context.draw(Text(Music.noteName(coach.activeTarget + semitone)).font(.caption2).foregroundStyle(.secondary),
                                  at: CGPoint(x: 6, y: y), anchor: .leading)
                 }
 
                 var previous: CGPoint?
                 var latest: (point: CGPoint, cents: Double)?
                 for sample in coach.trace {
-                    guard let midi = sample.midi else {
+                    guard let cents = sample.cents else {
                         previous = nil
                         latest = nil
                         continue
                     }
-                    let cents = (midi - target) * 100
                     let point = CGPoint(x: xOf(sample.at), y: yOf(cents))
                     if let previous {
                         var segment = Path()

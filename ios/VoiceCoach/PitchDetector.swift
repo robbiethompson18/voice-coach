@@ -20,9 +20,12 @@ struct PitchEstimate {
 final class PitchDetector {
     private static let minHz = 60.0
     private static let maxHz = 1200.0
-    private static let minRMS = 0.01
     /// A peak must reach this fraction of the highest peak to be chosen. MPM's "k".
     private static let peakThreshold: Float = 0.9
+
+    /// Quieter windows are skipped as silence. The web app uses 0.01; the iPhone's mic runs with no
+    /// automatic gain in measurement mode, so the app sets its own.
+    var minRMS = 0.01
 
     private var nsdf: [Float] = []
     /// squaresBefore[i] is the sum of samples[0..<i] squared.
@@ -41,7 +44,7 @@ final class PitchDetector {
             total += Double(base[i]) * Double(base[i])
         }
         squaresBefore[n] = total
-        if (total / Double(n)).squareRoot() < Self.minRMS { return nil }
+        if (total / Double(n)).squareRoot() < minRMS { return nil }
 
         if nsdf.count != maxLag + 1 { nsdf = Array(repeating: 0, count: maxLag + 1) }
         for lag in 0...maxLag {

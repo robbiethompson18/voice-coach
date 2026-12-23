@@ -76,10 +76,14 @@ struct TargetPicker: View {
         VStack(spacing: 6) {
             Text(title).font(.caption).foregroundStyle(.secondary)
             Button { coach.playTarget() } label: {
-                VStack(spacing: 0) {
-                    Text(Music.noteName(coach.target)).font(.system(size: 40, weight: .bold, design: .rounded))
-                    Text(String(format: "%.1f Hz · tap to hear", Music.midiToHz(Double(coach.target))))
-                        .font(.caption2).foregroundStyle(.secondary)
+                HStack(spacing: 20) {
+                    StaffView(midi: coach.target)
+                    VStack(spacing: 0) {
+                        Text(Music.noteName(coach.target)).font(.system(size: 40, weight: .bold, design: .rounded))
+                        Text(String(format: "%.1f Hz", Music.midiToHz(Double(coach.target))))
+                            .font(.caption2).foregroundStyle(.secondary)
+                        Text("tap to hear").font(.caption2).foregroundStyle(.secondary)
+                    }
                 }
             }
             .buttonStyle(.plain)
@@ -145,9 +149,13 @@ struct LessonPanel: View {
                 Button("Stop") { coach.stopLesson() }.buttonStyle(.bordered)
             }
             NoteChips(lesson: lesson)
-            Text(lesson.isListening ? "Listen…" : "Sing \(Music.noteName(lesson.currentNote ?? 0))")
-                .font(.title2.bold())
-                .foregroundStyle(lesson.isListening ? Color.secondary : Color.primary)
+            HStack(spacing: 20) {
+                StaffView(midi: lesson.currentNote ?? lesson.firstNote)
+                Text(lesson.isListening ? "Listen…" : "Sing \(Music.noteName(lesson.currentNote ?? 0))")
+                    .font(.title2.bold())
+                    .foregroundStyle(lesson.isListening ? Color.secondary : Color.primary)
+                    .frame(minWidth: 120)
+            }
         }
     }
 }

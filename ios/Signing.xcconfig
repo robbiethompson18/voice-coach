@@ -1,0 +1,2 @@
+// Your Apple developer team ID goes in Local.xcconfig (gitignored), as DEVELOPMENT_TEAM = XXXXXXXXXX
+#include? "Local.xcconfig"

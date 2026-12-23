@@ -35,6 +35,21 @@ verify the change in the running app first.
   `OfflineAudioContext`, and run `detectPitch` on the render. Every note from C2 to C6 should be
   within about 4 cents of equal temperament.
 
+## iPhone app (`ios/`)
+
+A native SwiftUI port of the pitch tracker that adds haptics: too high is four crisp clicks, too
+low is a dull rumble, silent within ±25 cents. Exists because iOS Safari can't vibrate the phone.
+
+- `ios/project.yml` is an XcodeGen spec. Run `xcodegen` in `ios/` to make the gitignored
+  `VoiceCoach.xcodeproj`; never edit the project by hand.
+- Signing: put `DEVELOPMENT_TEAM = <team id>` in `ios/Local.xcconfig` (gitignored). A free Apple ID
+  team works, but its installs expire after 7 days.
+- The piano samples are bundled straight from `public/piano`, so there is one copy.
+- `PitchDetector.swift`, `Music.swift`, `Feedback.swift` and `SampleRing.swift` use no iOS-only
+  APIs. Check them off-device by compiling them with a scratch `main.swift` using plain `swiftc -O`.
+- Mic coupling: the phone's own buzz reaches the mic, so `Coach` ignores pitch for the buzz's
+  length plus 30 ms after each pulse.
+
 ## Piano samples
 
 `public/piano/<midi>.mp3` is the Salamander Grand Piano V3 by Alexander Holm (CC BY 3.0), in the MP3
